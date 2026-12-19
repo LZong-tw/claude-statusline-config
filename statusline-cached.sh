@@ -47,10 +47,23 @@ if [[ -f "$cache_file" && -s "$cache_file" ]]; then
 fi
 
 statusline_payload="$payload"
-if [[ -f "$fast_renderer" ]] && command -v node >/dev/null 2>&1; then
-  enriched_payload="$(printf '%s' "$payload" | node "$fast_renderer" enrich 2>/dev/null || true)"
-  if [[ -n "$enriched_payload" ]] && printf '%s' "$enriched_payload" | node -e 'JSON.parse(require("node:fs").readFileSync(0, "utf8"))' >/dev/null 2>&1; then
-    statusline_payload="$enriched_payload"
+batch_dir=""
+trap '[[ -z "$batch_dir" ]] || rm -rf "$batch_dir"' EXIT
+trap 'exit 143' HUP INT TERM
+
+# One renderer process computes every custom widget; the widgets then only read
+# their value from $STATUSLINE_BATCH. Without it they start the renderer themselves.
+if [[ -f "$fast_renderer" ]] && command -v node >/dev/null 2>&1 \
+  && batch_dir="$(mktemp -d "${TMPDIR:-/tmp}/statusline-batch.XXXXXX")"; then
+  printf '%s' "$payload" | node "$fast_renderer" batch "$batch_dir" >/dev/null 2>&1 || true
+  if [[ -s "$batch_dir/payload.json" ]]; then
+    statusline_payload="$(<"$batch_dir/payload.json")"
+    STATUSLINE_BATCH="$batch_dir"
+    # Widgets run in cmd.exe on Windows, which cannot read Git Bash paths.
+    if command -v cygpath >/dev/null 2>&1; then
+      STATUSLINE_BATCH="$(cygpath -w "$batch_dir")"
+    fi
+    export STATUSLINE_BATCH
   fi
 fi
 
