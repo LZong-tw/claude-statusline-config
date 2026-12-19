@@ -240,4 +240,26 @@ if [[ -e "$(<"$fixture_dir/batch-seen")" ]]; then
   exit 1
 fi
 
+# Output with a timed-out widget is shown, but not served again from the cache.
+rm -f "$cached_entry"
+timeout_ccstatusline="$fixture_dir/timeout-ccstatusline.sh"
+cat >"$timeout_ccstatusline" <<'SH'
+#!/usr/bin/env bash
+cat >/dev/null
+printf 'model [Timeout]\n'
+SH
+chmod +x "$timeout_ccstatusline"
+timeout_output="$(
+  printf '%s' "$payload" | env \
+    PATH="$fakebin:/usr/bin:/bin" \
+    HOME="$fixture_dir/home" \
+    CCSTATUSLINE_BIN="$timeout_ccstatusline" \
+    CLAUDE_STATUSLINE_CACHE_DIR="$cache_dir" \
+    "$root/statusline-cached.sh"
+)"
+if [[ "$timeout_output" != "model [Timeout]" || -e "$cached_entry" ]]; then
+  echo "statusline-cached must not cache output with a timed-out widget" >&2
+  exit 1
+fi
+
 echo "statusline-cached guard ok"

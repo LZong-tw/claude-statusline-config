@@ -188,7 +188,8 @@ render_fallback() {
 tmp_file="$(mktemp "${TMPDIR:-/tmp}/statusline-cached.XXXXXX")"
 
 if run_ccstatusline >"$tmp_file" 2>/dev/null && [[ -s "$tmp_file" ]]; then
-  if mkdir -p "$cache_dir" 2>/dev/null && mv "$tmp_file" "$cache_file" 2>/dev/null; then
+  # A widget that timed out is shown once but never cached.
+  if ! grep -qF '[Timeout]' "$tmp_file" && mkdir -p "$cache_dir" 2>/dev/null && mv "$tmp_file" "$cache_file" 2>/dev/null; then
     cat "$cache_file"
   else
     cat "$tmp_file"

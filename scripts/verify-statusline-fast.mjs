@@ -75,7 +75,8 @@ function assertCachedWrapperSurvivesScrubbedHome() {
       { mode: 0o755 },
     );
 
-    const result = spawnSync(fixtureWrapper, {
+    // Node cannot start a shell script directly on Windows.
+    const result = spawnSync('bash', [fixtureWrapper], {
       input: JSON.stringify({ cwd: root }),
       encoding: 'utf8',
       env: {

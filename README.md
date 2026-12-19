@@ -64,6 +64,8 @@ Theme: nord-aurora · Powerline enabled
 - **Includes subagents**: aggregates token usage from the main session plus subagent JSONL files in known per-session `subagents/` folders.
 - **Route-aware pricing override**: `AIRCLAUDE_STATUSLINE_INPUT_PRICE_PER_MILLION` can override the estimated input price for the current route. Without it, the renderer falls back to broad Anthropic-family defaults (Opus=$5, Sonnet/default=$3, Haiku=$1 per 1M input tokens).
 - **Keyed wrapper cache**: `statusline-cached.sh` keys rendered statusline output by `transcript_path`/workspace, so one live session does not reuse another session's statusline cache. The cache is checked before anything is rendered, and entries stay fresh for 5 seconds; set `CLAUDE_STATUSLINE_TTL_SECONDS` to a higher value to use less CPU and battery. Empty cache entries are ignored, and if ccstatusline cannot run the wrapper falls back to the local `statusline-fast.mjs` renderer instead of returning a blank statusline.
+- **One renderer run per refresh**: `statusline-cached.sh` runs `statusline-fast.mjs batch DIR` once and the widgets read their value from `$STATUSLINE_BATCH`. Without the wrapper each widget starts the renderer itself, so the same settings work with plain `ccstatusline` too.
+- **Native widget cache**: `customCommandCacheTtlSeconds` (ccstatusline 2.2.34 or later) reuses widget output for 5 seconds, or 30 in the Windows settings, where starting processes is slow. It is kept per session.
 - **Turn-level tracking**: groups API calls by user turn, so each dot represents an actual interaction rather than a single API call in a tool-use loop.
 - **Dynamic width for recent turns**: the API-call breakdown trims oldest turns first so newest data is preserved.
 
@@ -229,6 +231,8 @@ copy ccstatusline-settings.windows.json "$env:USERPROFILE\.config\ccstatusline\s
   }
 }
 ```
+
+On Windows, plain `ccstatusline` as the command is usually the better choice: starting Git Bash costs more than the wrapper saves, and `customCommandCacheTtlSeconds` already avoids most widget runs.
 
 Git Bash supplies the POSIX tools the wrapper needs (`stat`, `date`, `mktemp`, `find`, `sed`). Node and the global `ccstatusline` must be on the `PATH` that Git Bash inherits — verify with:
 
