@@ -153,4 +153,52 @@ if (payload.cost?.total_cost_usd !== 0.00072) {
 }
 NODE
 
+# A fresh cache entry must be served as is, without starting ccstatusline or the
+# renderer. GNU stat (Linux, Git Bash) reads `stat -f` as "file system status",
+# which used to make every entry look expired.
+render_log="$fixture_dir/renders.log"
+counting_ccstatusline="$fixture_dir/counting-ccstatusline.sh"
+cat >"$counting_ccstatusline" <<'SH'
+#!/usr/bin/env bash
+cat >/dev/null
+echo ccstatusline >>"$RENDER_LOG"
+printf 'rendered\n'
+SH
+chmod +x "$counting_ccstatusline"
+counting_renderer="$fixture_dir/counting-renderer.mjs"
+cat >"$counting_renderer" <<'JS'
+import fs from 'node:fs';
+fs.appendFileSync(process.env.RENDER_LOG, 'renderer\n');
+JS
+
+run_counted() {
+  printf '%s' "$payload" | env \
+    PATH="$fakebin:/usr/bin:/bin" \
+    HOME="$fixture_dir/home" \
+    RENDER_LOG="$render_log" \
+    CCSTATUSLINE_BIN="$counting_ccstatusline" \
+    CLAUDE_STATUSLINE_FAST_RENDERER="$counting_renderer" \
+    CLAUDE_STATUSLINE_CACHE_DIR="$cache_dir" \
+    CLAUDE_STATUSLINE_TTL_SECONDS="$1" \
+    "$root/statusline-cached.sh"
+}
+
+cached_entry="$cache_dir/statusline.$cache_key.txt"
+printf 'from-cache\n' >"$cached_entry"
+: >"$render_log"
+hit_output="$(run_counted 999)"
+if [[ "$hit_output" != "from-cache" || -s "$render_log" ]]; then
+  echo "statusline-cached should serve a fresh cache entry without rendering" >&2
+  printf 'output: %s\nstarted: %s\n' "$hit_output" "$(tr '\n' ' ' <"$render_log")" >&2
+  exit 1
+fi
+
+touch -t 202001010000 "$cached_entry"
+expired_output="$(run_counted 5)"
+if [[ "$expired_output" != "rendered" ]]; then
+  echo "statusline-cached should render again once the cache entry expires" >&2
+  printf '%s\n' "$expired_output" >&2
+  exit 1
+fi
+
 echo "statusline-cached guard ok"

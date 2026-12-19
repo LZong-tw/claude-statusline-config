@@ -16,13 +16,6 @@ ttl_seconds="${CLAUDE_STATUSLINE_TTL_SECONDS:-5}"
 fast_renderer="${CLAUDE_STATUSLINE_FAST_RENDERER:-$script_dir/statusline-fast.mjs}"
 
 payload="$(cat)"
-statusline_payload="$payload"
-if [[ -f "$fast_renderer" ]] && command -v node >/dev/null 2>&1; then
-  enriched_payload="$(printf '%s' "$payload" | node "$fast_renderer" enrich 2>/dev/null || true)"
-  if [[ -n "$enriched_payload" ]] && printf '%s' "$enriched_payload" | node -e 'JSON.parse(require("node:fs").readFileSync(0, "utf8"))' >/dev/null 2>&1; then
-    statusline_payload="$enriched_payload"
-  fi
-fi
 mkdir -p "$cache_dir" 2>/dev/null || true
 
 cache_key="$(
@@ -45,10 +38,19 @@ cache_file="$cache_dir/statusline.$cache_key.txt"
 
 now="$(date +%s)"
 if [[ -f "$cache_file" && -s "$cache_file" ]]; then
-  modified="$(stat -f %m "$cache_file" 2>/dev/null || stat -c %Y "$cache_file" 2>/dev/null || echo 0)"
+  # GNU first: GNU stat accepts -f too, but as "file system status".
+  modified="$(stat -c %Y "$cache_file" 2>/dev/null || stat -f %m "$cache_file" 2>/dev/null || echo 0)"
   if [[ "$modified" =~ ^[0-9]+$ ]] && (( now - modified < ttl_seconds )); then
     cat "$cache_file"
     exit 0
+  fi
+fi
+
+statusline_payload="$payload"
+if [[ -f "$fast_renderer" ]] && command -v node >/dev/null 2>&1; then
+  enriched_payload="$(printf '%s' "$payload" | node "$fast_renderer" enrich 2>/dev/null || true)"
+  if [[ -n "$enriched_payload" ]] && printf '%s' "$enriched_payload" | node -e 'JSON.parse(require("node:fs").readFileSync(0, "utf8"))' >/dev/null 2>&1; then
+    statusline_payload="$enriched_payload"
   fi
 fi
 
