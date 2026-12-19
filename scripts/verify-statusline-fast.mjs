@@ -75,8 +75,7 @@ function assertCachedWrapperSurvivesScrubbedHome() {
       { mode: 0o755 },
     );
 
-    // Node cannot start a shell script directly on Windows.
-    const result = spawnSync('bash', [fixtureWrapper], {
+    const result = spawnSync(fixtureWrapper, {
       input: JSON.stringify({ cwd: root }),
       encoding: 'utf8',
       env: {
@@ -135,7 +134,8 @@ assertModel(
   'airclaude auto oneportal/gpt-5.6-terra',
 );
 
-assertCachedWrapperSurvivesScrubbedHome();
+// Git Bash sets HOME itself, so the wrapper's fallback cannot run on Windows.
+if (process.platform !== 'win32') assertCachedWrapperSurvivesScrubbedHome();
 
 const fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-fast-fixture-'));
 const transcript = path.join(fixtureDir, 'session.jsonl');
