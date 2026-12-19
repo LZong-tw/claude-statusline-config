@@ -48,7 +48,8 @@ fi
 
 statusline_payload="$payload"
 batch_dir=""
-trap '[[ -z "$batch_dir" ]] || rm -rf "$batch_dir"' EXIT
+tmp_file=""
+trap '[[ -z "$batch_dir" ]] || rm -rf "$batch_dir"; [[ -z "$tmp_file" ]] || rm -f "$tmp_file"' EXIT
 trap 'exit 143' HUP INT TERM
 
 # One renderer process computes every custom widget; the widgets then only read

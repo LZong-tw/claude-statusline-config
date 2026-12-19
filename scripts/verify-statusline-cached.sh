@@ -262,4 +262,37 @@ if [[ "$timeout_output" != "model [Timeout]" || -e "$cached_entry" ]]; then
   exit 1
 fi
 
+# An interrupted run leaves no temporary files behind.
+interrupt_tmp="$fixture_dir/interrupt-tmp"
+mkdir -p "$interrupt_tmp"
+slow_ccstatusline="$fixture_dir/slow-ccstatusline.sh"
+cat >"$slow_ccstatusline" <<'SH'
+#!/usr/bin/env bash
+cat >/dev/null
+: >"$SLOW_STARTED"
+sleep 1
+SH
+chmod +x "$slow_ccstatusline"
+rm -f "$cached_entry"
+printf '%s' "$payload" >"$fixture_dir/payload.json"
+env PATH="$fakebin:/usr/bin:/bin" \
+  HOME="$fixture_dir/home" \
+  TMPDIR="$interrupt_tmp" \
+  SLOW_STARTED="$fixture_dir/slow-started" \
+  CCSTATUSLINE_BIN="$slow_ccstatusline" \
+  CLAUDE_STATUSLINE_CACHE_DIR="$cache_dir" \
+  "$root/statusline-cached.sh" <"$fixture_dir/payload.json" >/dev/null 2>&1 &
+interrupted=$!
+for _ in $(seq 100); do
+  [[ -e "$fixture_dir/slow-started" ]] && break
+  sleep 0.05
+done
+[[ -e "$fixture_dir/slow-started" ]] || { echo "the slow renderer never started" >&2; exit 1; }
+kill -TERM "$interrupted"
+wait "$interrupted" 2>/dev/null || true
+if compgen -G "$interrupt_tmp/statusline-*" >/dev/null; then
+  echo "an interrupted statusline-cached left temporary files behind" >&2
+  exit 1
+fi
+
 echo "statusline-cached guard ok"
