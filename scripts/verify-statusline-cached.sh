@@ -201,4 +201,65 @@ if [[ "$expired_output" != "rendered" ]]; then
   exit 1
 fi
 
+# On a refresh, every widget value comes from one renderer run, and each one must
+# match what the widget would print by starting the renderer itself.
+rm -f "$cache_dir"/statusline.*.txt
+batch_ccstatusline="$fixture_dir/batch-ccstatusline.sh"
+cat >"$batch_ccstatusline" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+enriched="$(cat)"
+[[ -d "$STATUSLINE_BATCH" ]]
+printf '%s\n' "$STATUSLINE_BATCH" >"$BATCH_SEEN"
+for mode in model recent read savings roi creation input; do
+  single="$(printf '%s' "$enriched" | node "$RENDERER" "$mode")"
+  if [[ "$single" != "$(<"$STATUSLINE_BATCH/$mode")" ]]; then
+    echo "batch value for $mode differs from '$single'"
+    exit 0
+  fi
+done
+echo batch-ok
+SH
+chmod +x "$batch_ccstatusline"
+batch_output="$(
+  printf '%s' "$payload" | env \
+    PATH="$fakebin:/usr/bin:/bin" \
+    HOME="$fixture_dir/home" \
+    BATCH_SEEN="$fixture_dir/batch-seen" \
+    RENDERER="$root/statusline-fast.mjs" \
+    CCSTATUSLINE_BIN="$batch_ccstatusline" \
+    CLAUDE_STATUSLINE_CACHE_DIR="$cache_dir" \
+    "$root/statusline-cached.sh"
+)"
+if [[ "$batch_output" != "batch-ok" ]]; then
+  printf 'statusline-cached batch: %s\n' "$batch_output" >&2
+  exit 1
+fi
+if [[ -e "$(<"$fixture_dir/batch-seen")" ]]; then
+  echo "statusline-cached should remove its batch directory" >&2
+  exit 1
+fi
+
+# Output with a timed-out widget is shown, but not served again from the cache.
+rm -f "$cached_entry"
+timeout_ccstatusline="$fixture_dir/timeout-ccstatusline.sh"
+cat >"$timeout_ccstatusline" <<'SH'
+#!/usr/bin/env bash
+cat >/dev/null
+printf 'model [Timeout]\n'
+SH
+chmod +x "$timeout_ccstatusline"
+timeout_output="$(
+  printf '%s' "$payload" | env \
+    PATH="$fakebin:/usr/bin:/bin" \
+    HOME="$fixture_dir/home" \
+    CCSTATUSLINE_BIN="$timeout_ccstatusline" \
+    CLAUDE_STATUSLINE_CACHE_DIR="$cache_dir" \
+    "$root/statusline-cached.sh"
+)"
+if [[ "$timeout_output" != "model [Timeout]" || -e "$cached_entry" ]]; then
+  echo "statusline-cached must not cache output with a timed-out widget" >&2
+  exit 1
+fi
+
 echo "statusline-cached guard ok"

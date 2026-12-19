@@ -765,6 +765,20 @@ if (mode === 'enrich') {
   process.exit(0);
 }
 
+// Every value of one refresh from a single process: one file per mode, plus the
+// payload for ccstatusline.
+if (mode === 'batch') {
+  const dir = process.argv[3];
+  const enriched = enrichPayload(payload, transcript);
+  const { totals, turnState, latestUsage } = computeMetrics(transcript);
+  fs.writeFileSync(path.join(dir, 'payload.json'), JSON.stringify(enriched));
+  fs.writeFileSync(path.join(dir, 'model'), `${formatModel(enriched, explicitTranscript ? latestUsage?.model : '')}\n`);
+  for (const name of ['recent', 'read', 'savings', 'roi', 'creation', 'input']) {
+    fs.writeFileSync(path.join(dir, name), `${formatMetric(name, totals, turnState)}\n`);
+  }
+  process.exit(0);
+}
+
 if (mode === 'source') {
   const files = [transcript, ...subagentFilesFor(transcript)];
   process.stdout.write(`Source:${transcript} files:${files.length}\n`);
